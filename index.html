@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluentCoach AI — Pronunciación, Pausas y Vocabulario</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+    .pulse-ring { animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-lg shadow-lg">FC</div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white">FluentCoach AI <span class="text-xs font-normal bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full ml-1">v2.0 Audio + Pausas</span></h1>
+        <p class="text-xs text-slate-400">Entrenador de Pronunciación, Detector de Pausas (>3s) y Vocabulario</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <span id="micStatusBadge" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">Micrófono: Listo</span>
+    </div>
+  </header>
+
+  <!-- Main Grid -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Recorder & Live Analysis (7 cols) -->
+    <div class="lg:col-span-7 flex flex-col gap-6">
+
+      <!-- Recorder Card -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-semibold text-white flex items-center gap-2">
+            <span>🎙️</span> Estudio de Grabación y Fluidez
+          </h2>
+          <div class="flex items-center gap-3 text-xs">
+            <span class="text-slate-400">Tiempo: <strong id="timerDisplay" class="text-white font-mono">00:00</strong></span>
+            <span class="text-slate-400">Silencio actual: <strong id="silenceDisplay" class="text-emerald-400 font-mono">0.0s</strong></span>
+          </div>
+        </div>
+
+        <!-- Audio Visualizer Canvas -->
+        <div class="relative bg-slate-950 border border-slate-800 rounded-xl p-3 mb-4">
+          <canvas id="visualizer" class="w-full h-20 rounded-lg"></canvas>
+          <div id="pauseAlertBanner" class="hidden absolute inset-0 bg-red-950/85 backdrop-blur-sm rounded-xl flex items-center justify-center border border-red-500/50">
+            <p class="text-red-200 font-semibold text-sm animate-pulse">⚠️ Pausa indebida detectada (> 3.0 segundos) — ¡Continúa hablando!</p>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex flex-wrap items-center gap-3 mb-4">
+          <button id="btnRecord" onclick="toggleRecording()" class="flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white font-semibold px-5 py-2.5 rounded-xl transition shadow-lg">
+            <span id="recDot" class="w-3 h-3 rounded-full bg-white"></span>
+            <span id="recText">Grabar Voz</span>
+          </button>
+
+          <button id="btnPlayAudio" onclick="playRecordedAudio()" disabled class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-medium px-4 py-2.5 rounded-xl border border-slate-700 transition">
+            ▶️ Escuchar mi voz
+          </button>
+
+          <button onclick="runDemoSample()" class="ml-auto text-xs bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 px-3 py-2 rounded-xl transition">
+            🧪 Probar con ejemplo
+          </button>
+        </div>
+
+        <!-- Error / Permission Helper -->
+        <div id="micErrorBox" class="hidden mb-4 p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200">
+          <p class="font-semibold mb-1">⚠️ No se pudo acceder al micrófono directamente</p>
+          <p id="micErrorMsg">Tu navegador o vista previa bloqueó el micrófono. Asegúrate de dar permiso en el ícono de candado de la barra de direcciones o abre este archivo HTML directamente en Chrome/Edge.</p>
+        </div>
+
+        <!-- Live Transcript Box -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-medium text-slate-400">Transcripción en tiempo real (o edita para evaluar):</label>
+            <button onclick="evaluateSpeech()" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1 rounded-lg transition">
+              Analizar ahora ✨
+            </button>
+          </div>
+          <textarea id="transcriptInput" rows="3" placeholder="Presiona 'Grabar Voz' y habla en inglés sobre tu rutina diaria (ej: 'Usually I wake up at 6 AM, then uh... I brush my teeth and go for work')..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+      </section>
+
+      <!-- Evaluation Report Card -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+        <h2 class="text-base font-semibold text-white mb-4 flex items-center gap-2">
+          <span>📊</span> Evaluación de Pronunciación, Pausas y Coherencia
+        </h2>
+
+        <!-- Metrics Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+          <div class="bg-slate-950 border border-slate-800 p-3 rounded-xl">
+            <p class="text-xs text-slate-400">Fluidez Global</p>
+            <p id="scoreFluency" class="text-xl font-bold text-emerald-400 mt-0.5">--%</p>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 p-3 rounded-xl">
+            <p class="text-xs text-slate-400">Pausas (>3s)</p>
+            <p id="metricPauses" class="text-xl font-bold text-rose-400 mt-0.5">0</p>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 p-3 rounded-xl">
+            <p class="text-xs text-slate-400">Muletillas</p>
+            <p id="metricFillers" class="text-xl font-bold text-amber-400 mt-0.5">0</p>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 p-3 rounded-xl">
+            <p class="text-xs text-slate-400">Vocabulario Usado</p>
+            <p id="metricVocabHit" class="text-xl font-bold text-indigo-400 mt-0.5">0</p>
+          </div>
+        </div>
+
+        <!-- Detailed Feedback Container -->
+        <div id="feedbackContainer" class="space-y-3 text-sm text-slate-300">
+          <p class="text-slate-500 italic text-center py-6">Graba una frase en inglés o usa "Probar con ejemplo" para ver el diagnóstico detallado de pausas, conexiones y pronunciación.</p>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Right Column: Vocabulary Libraries & 8 Categories (5 cols) -->
+    <div class="lg:col-span-5 flex flex-col gap-6">
+
+      <!-- Add Word & Category Manager -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-semibold text-white">📚 Librerías y 8 Categorías</h2>
+          <button onclick="addNewLibrary()" class="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-300 px-2.5 py-1 rounded-lg border border-slate-700">
+            + Nuevo Tópico
+          </button>
+        </div>
+
+        <!-- Library Selector -->
+        <div class="mb-4">
+          <label class="block text-xs text-slate-400 mb-1">Librería / Tópico Activo:</label>
+          <select id="librarySelect" onchange="renderVocabulary()" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"></select>
+        </div>
+
+        <!-- Add New Word Form -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+          <p class="text-xs font-semibold text-indigo-300">Agregar palabra nueva a la librería</p>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="newWordInput" type="text" placeholder="Palabra (ej: commute)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+            <input id="newIpaInput" type="text" placeholder="IPA (ej: /kəˈmjuːt/)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="newPosSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+              <option value="Verb">1. Verb (Verbo)</option>
+              <option value="Noun">2. Noun (Sustantivo)</option>
+              <option value="Adjective">3. Adjective (Adjetivo)</option>
+              <option value="Adverb">4. Adverb (Adverbio)</option>
+              <option value="Preposition">5. Preposition (Preposición)</option>
+              <option value="Conjunction">6. Conjunction (Conector)</option>
+              <option value="Pronoun">7. Pronoun (Pronombre)</option>
+              <option value="Interjection">8. Interjection (Interjección)</option>
+            </select>
+            <select id="newSubtypeSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+              <option value="Daily Routine">Subtipo: Daily Routine</option>
+              <option value="Time & Sequence">Subtipo: Time & Sequence</option>
+              <option value="Frequency">Subtipo: Frequency</option>
+              <option value="Cause & Effect">Subtipo: Cause & Effect</option>
+              <option value="Technical / Work">Subtipo: Technical / Work</option>
+              <option value="Descriptive">Subtipo: Descriptive</option>
+            </select>
+          </div>
+          <button onclick="addWord()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold py-2 rounded-lg transition">
+            + Guardar en Librería
+          </button>
+        </div>
+      </section>
+
+      <!-- Vocabulary Usage Tracker -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-semibold text-white">📈 Conteo de Uso (Más vs. Menos usadas)</h3>
+          <select id="filterPos" onchange="renderVocabulary()" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-300">
+            <option value="ALL">Todas las categorías (8)</option>
+            <option value="Verb">Verbs</option>
+            <option value="Noun">Nouns</option>
+            <option value="Adjective">Adjectives</option>
+            <option value="Adverb">Adverbs</option>
+            <option value="Preposition">Prepositions</option>
+            <option value="Conjunction">Conjunctions</option>
+            <option value="Pronoun">Pronouns</option>
+            <option value="Interjection">Interjections</option>
+          </select>
+        </div>
+
+        <div id="vocabList" class="space-y-2 overflow-y-auto max-h-[420px] pr-1"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    // --- 1. INITIAL DATA & STATE ---
+    const defaultData = {
+      activeLibrary: "Daily Routines",
+      libraries: {
+        "Daily Routines": [
+          { word: "wake up", ipa: "/weɪk ʌp/", pos: "Verb", subtype: "Daily Routine", count: 0 },
+          { word: "brush", ipa: "/brʌʃ/", pos: "Verb", subtype: "Daily Routine", count: 0 },
+          { word: "breakfast", ipa: "/ˈbrekfəst/", pos: "Noun", subtype: "Daily Routine", count: 0 },
+          { word: "commute", ipa: "/kəˈmjuːt/", pos: "Verb", subtype: "Technical / Work", count: 0 },
+          { word: "usually", ipa: "/ˈjuːʒuəli/", pos: "Adverb", subtype: "Frequency", count: 0 },
+          { word: "productive", ipa: "/prəˈdʌktɪv/", pos: "Adjective", subtype: "Descriptive", count: 0 },
+          { word: "afterwards", ipa: "/ˈɑːftərwərdz/", pos: "Adverb", subtype: "Time & Sequence", count: 0 },
+          { word: "at", ipa: "/æt/", pos: "Preposition", subtype: "Time & Sequence", count: 0 },
+          { word: "before", ipa: "/bɪˈfɔːr/", pos: "Conjunction", subtype: "Time & Sequence", count: 0 },
+          { word: "myself", ipa: "/maɪˈself/", pos: "Pronoun", subtype: "Daily Routine", count: 0 },
+          { word: "well", ipa: "/wel/", pos: "Interjection", subtype: "Daily Routine", count: 0 }
+        ],
+        "Connectors & Prepositions": [
+          { word: "however", ipa: "/haʊˈevər/", pos: "Conjunction", subtype: "Cause & Effect", count: 0 },
+          { word: "therefore", ipa: "/ˈðerfɔːr/", pos: "Conjunction", subtype: "Cause & Effect", count: 0 },
+          { word: "meanwhile", ipa: "/ˈmiːnwaɪl/", pos: "Adverb", subtype: "Time & Sequence", count: 0 },
+          { word: "in order to", ipa: "/ɪn ˈɔːrdər tuː/", pos: "Preposition", subtype: "Cause & Effect", count: 0 }
+        ]
+      }
+    };
+
+    let appState = JSON.parse(localStorage.getItem("fluentCoachV2")) || defaultData;
+    function saveState() { localStorage.setItem("fluentCoachV2", JSON.stringify(appState)); }
+
+    // --- 2. AUDIO RECORDING, SILENCE DETECTOR (>3s) & SPEECH RECOGNITION ---
+    let isRecording = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recordedAudioUrl = null;
+    let audioContext = null;
+    let analyser = null;
+    let micStream = null;
+    let recognition = null;
+
+    let recordStartTime = 0;
+    let lastSpeechTimestamp = 0;
+    let currentSilenceDuration = 0;
+    let isCurrentlyInLongPause = false;
+    let detectedPauses = []; // Array of { atSecond, duration }
+    let monitorInterval = null;
+    let animFrameId = null;
+
+    async function toggleRecording() {
+      if (isRecording) {
+        stopRecording();
+      } else {
+        await startRecording();
+      }
+    }
+
+    async function startRecording() {
+      document.getElementById("micErrorBox").classList.add("hidden");
+      detectedPauses = [];
+      audioChunks = [];
+      currentSilenceDuration = 0;
+      isCurrentlyInLongPause = false;
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        document.getElementById("micErrorBox").classList.remove("hidden");
+        document.getElementById("micErrorMsg").textContent = `Error de hardware/permiso (${err.name}): ${err.message}. Haz clic en 'Probar con ejemplo' para ver cómo funciona el análisis.`;
+        document.getElementById("micStatusBadge").textContent = "Micrófono: Bloqueado";
+        return;
+      }
+
+      isRecording = true;
+      recordStartTime = Date.now();
+      lastSpeechTimestamp = Date.now();
+
+      // UI updates
+      document.getElementById("btnRecord").classList.add("pulse-ring");
+      document.getElementById("recText").textContent = "Detener y Evaluar";
+      document.getElementById("micStatusBadge").textContent = "Micrófono: Grabando 🔴";
+      document.getElementById("transcriptInput").value = "";
+
+      // MediaRecorder for playback
+      mediaRecorder = new MediaRecorder(micStream);
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunks, { type: "audio/webm" });
+        recordedAudioUrl = URL.createObjectURL(blob);
+        document.getElementById("btnPlayAudio").disabled = false;
+      };
+      mediaRecorder.start();
+
+      // Web Audio API for real-time volume & >3s pause detection
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioContext.createMediaStreamSource(micStream);
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+
+      drawVisualizer();
+
+      // SpeechRecognition API
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+        recognition.lang = "en-US";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        let finalTranscript = "";
+        recognition.onresult = (event) => {
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            if (event.results[i].isFinal) {
+              finalTranscript += event.results[i][0].transcript + " ";
+            } else {
+              interim += event.results[i][0].transcript;
+            }
+          }
+          document.getElementById("transcriptInput").value = (finalTranscript + interim).trim();
+        };
+        recognition.onerror = (e) => console.warn("SpeechRecognition warning:", e.error);
+        recognition.start();
+      }
+
+      // Silence & Timer Loop (checks every 100ms)
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      monitorInterval = setInterval(() => {
+        if (!isRecording) return;
+        const now = Date.now();
+        const elapsedSec = Math.floor((now - recordStartTime) / 1000);
+        document.getElementById("timerDisplay").textContent =
+          String(Math.floor(elapsedSec / 60)).padStart(2, "0") + ":" + String(elapsedSec % 60).padStart(2, "0");
+
+        analyser.getByteFrequencyData(dataArray);
+        const avgVolume = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+
+        // Threshold for speaking vs silence
+        if (avgVolume > 12) {
+          if (isCurrentlyInLongPause) {
+            // Close the pause event
+            detectedPauses.push({
+              atSecond: Math.max(1, elapsedSec - Math.round(currentSilenceDuration)),
+              duration: currentSilenceDuration.toFixed(1)
+            });
+            isCurrentlyInLongPause = false;
+            document.getElementById("pauseAlertBanner").classList.add("hidden");
+          }
+          lastSpeechTimestamp = now;
+          currentSilenceDuration = 0;
+        } else {
+          currentSilenceDuration = (now - lastSpeechTimestamp) / 1000;
+          if (currentSilenceDuration >= 3.0) {
+            isCurrentlyInLongPause = true;
+            document.getElementById("pauseAlertBanner").classList.remove("hidden");
+          }
+        }
+
+        const silenceEl = document.getElementById("silenceDisplay");
+        silenceEl.textContent = currentSilenceDuration.toFixed(1) + "s";
+        silenceEl.className = currentSilenceDuration >= 3.0 ? "text-rose-400 font-bold font-mono" : "text-emerald-400 font-mono";
+      }, 100);
+    }
+
+    function stopRecording() {
+      isRecording = false;
+      clearInterval(monitorInterval);
+      cancelAnimationFrame(animFrameId);
+      document.getElementById("pauseAlertBanner").classList.add("hidden");
+
+      // If stopped while inside a >3s pause, record it
+      if (isCurrentlyInLongPause) {
+        const elapsedSec = Math.floor((Date.now() - recordStartTime) / 1000);
+        detectedPauses.push({
+          atSecond: Math.max(1, elapsedSec - Math.round(currentSilenceDuration)),
+          duration: currentSilenceDuration.toFixed(1)
+        });
+        isCurrentlyInLongPause = false;
+      }
+
+      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      if (recognition) { try { recognition.stop(); } catch (e) {} }
+      if (micStream) micStream.getTracks().forEach(t => t.stop());
+      if (audioContext) audioContext.close();
+
+      document.getElementById("btnRecord").classList.remove("pulse-ring");
+      document.getElementById("recText").textContent = "Grabar Voz";
+      document.getElementById("micStatusBadge").textContent = "Micrófono: Listo";
+
+      evaluateSpeech();
+    }
+
+    function playRecordedAudio() {
+      if (!recordedAudioUrl) return;
+      const audio = new Audio(recordedAudioUrl);
+      audio.play();
+    }
+
+    function drawVisualizer() {
+      const canvas = document.getElementById("visualizer");
+      const ctx = canvas.getContext("2d");
+      const bufferLength = analyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+
+      function render() {
+        if (!isRecording) return;
+        animFrameId = requestAnimationFrame(render);
+        analyser.getByteFrequencyData(dataArray);
+        ctx.fillStyle = "#020617";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const barWidth = (canvas.width / bufferLength) * 2.5;
+        let x = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          const barHeight = (dataArray[i] / 255) * canvas.height;
+          ctx.fillStyle = currentSilenceDuration >= 3.0 ? "#f43f5e" : "#6366f1";
+          ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+          x += barWidth + 1;
+        }
+      }
+      render();
+    }
+
+    // --- 3. DEMO & SPEECH EVALUATION ENGINE ---
+    function runDemoSample() {
+      document.getElementById("transcriptInput").value =
+        "Usually I wake up at 6 AM and um... I brush my teeth. Then uh I eat breakfast and I go for work because I want be productive.";
+      detectedPauses = [
+        { atSecond: 4, duration: "3.6" },
+        { atSecond: 9, duration: "4.2" }
+      ];
+      evaluateSpeech();
+    }
+
+    function speakNative(text) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "en-US";
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function evaluateSpeech() {
+      const rawText = document.getElementById("transcriptInput").value.trim();
+      if (!rawText) return;
+
+      const lower = rawText.toLowerCase();
+
+      // A. Detect Fillers (Muletillas) & Word Repetitions
+      const fillerRegex = /\b(um+|uh+|er+|ah+|like|you know|basically|este)\b/gi;
+      const fillersFound = rawText.match(fillerRegex) || [];
+      const repeatMatch = lower.match(/\b(\w+)\s+\1\b/g) || [];
+      const totalFillers = fillersFound.length + repeatMatch.length;
+
+      // B. Grammar, Prepositions & Connections Check
+      const issues = [];
+      let correctedText = rawText.replace(fillerRegex, "").replace(/\s{2,}/g, " ").trim();
+
+      if (/\bgo for work\b/i.test(correctedText)) {
+        issues.push({
+          type: "Preposición inadecuada",
+          bad: "go for work",
+          fix: "go to work",
+          reason: "Para destino habitual de trabajo o estudio en inglés se usa la preposición 'to', no 'for'."
+        });
+        correctedText = correctedText.replace(/\bgo for work\b/gi, "go to work");
+      }
+      if (/\bwant be\b/i.test(correctedText)) {
+        issues.push({
+          type: "Conexión verbal incompleta",
+          bad: "want be",
+          fix: "want to be",
+          reason: "El verbo 'want' requiere la partícula 'to' antes de otro verbo en infinitivo."
+        });
+        correctedText = correctedText.replace(/\bwant be\b/gi, "want to be");
+      }
+      if (/\bon\s+\d+\s*(am|pm)\b/i.test(correctedText)) {
+        issues.push({
+          type: "Preposición de tiempo",
+          bad: "on [hora]",
+          fix: "at [hora]",
+          reason: "Para horas exactas del día siempre usamos 'at' (ej: at 6 AM)."
+        });
+        correctedText = correctedText.replace(/\bon (\d+\s*(?:am|pm))/gi, "at $1");
+      }
+
+      // C. Count Vocabulary Hits in Active Library
+      const currentList = appState.libraries[appState.activeLibrary] || [];
+      let vocabHits = [];
+      currentList.forEach(item => {
+        const escaped = item.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`\\b${escaped}\\b`, "gi");
+        const matches = lower.match(regex);
+        if (matches && matches.length > 0) {
+          item.count += matches.length;
+          vocabHits.push({ word: item.word, ipa: item.ipa, times: matches.length });
+        }
+      });
+      saveState();
+      renderVocabulary();
+
+      // D. Calculate Fluency Score
+      let score = 100 - (detectedPauses.length * 12) - (totalFillers * 7) - (issues.length * 10);
+      score = Math.max(25, Math.min(100, score));
+
+      document.getElementById("scoreFluency").textContent = score + "%";
+      document.getElementById("metricPauses").textContent = detectedPauses.length;
+      document.getElementById("metricFillers").textContent = totalFillers;
+      document.getElementById("metricVocabHit").textContent = vocabHits.length;
+
+      // E. Build Feedback HTML
+      let html = `
+        <div class="bg-slate-950 border border-indigo-500/40 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Versión Natural Sugerida</span>
+            <button onclick="speakNative('${correctedText.replace(/'/g, "\\'")}')" class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded-lg">
+              🔊 Escuchar pronunciación
+            </button>
+          </div>
+          <p class="text-white font-medium">"${correctedText}"</p>
+        </div>
+      `;
+
+      // Pauses report
+      if (detectedPauses.length > 0) {
+        html += `
+          <div class="bg-rose-950/40 border border-rose-500/40 rounded-xl p-3.5">
+            <p class="font-semibold text-rose-300 text-xs mb-1">⏱️ Pausas Indebidas Detectadas (> 3.0 segundos):</p>
+            <ul class="list-disc list-inside text-xs text-rose-200 space-y-1">
+              ${detectedPauses.map(p => `<li>Segundo <strong>${p.atSecond}s</strong>: silencio de <strong>${p.duration} segundos</strong>. Usa conectores como <em>"afterwards"</em> o <em>"then"</em> para ganar tiempo sin quedarte en silencio.</li>`).join("")}
+            </ul>
+          </div>
+        `;
+      } else {
+        html += `<div class="bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-3 text-xs text-emerald-300">✅ Excelente ritmo: No se detectaron pausas indebidas mayores a 3 segundos.</div>`;
+      }
+
+      // Fillers report
+      if (totalFillers > 0) {
+        html += `
+          <div class="bg-amber-950/40 border border-amber-500/40 rounded-xl p-3.5 text-xs text-amber-200">
+            <p class="font-semibold text-amber-300 mb-1">🗣️ Muletillas / Repeticiones detectadas (${totalFillers}):</p>
+            <p>Dijiste: <span class="font-mono bg-amber-900/50 px-1.5 py-0.5 rounded">${[...fillersFound, ...repeatMatch].join(", ")}</span>. Intenta hacer una micro-pausa de 1 segundo en lugar de rellenar con sonidos.</p>
+          </div>
+        `;
+      }
+
+      // Connections / Grammar report
+      if (issues.length > 0) {
+        html += `
+          <div class="bg-slate-950 border border-slate-700 rounded-xl p-3.5 space-y-2">
+            <p class="font-semibold text-sky-300 text-xs">🔗 Revisión de Conexiones y Preposiciones:</p>
+            ${issues.map(i => `
+              <div class="text-xs border-l-2 border-sky-500 pl-2.5">
+                <p><span class="text-rose-400 line-through">${i.bad}</span> → <span class="text-emerald-400 font-semibold">${i.fix}</span> <span class="text-slate-400">(${i.type})</span></p>
+                <p class="text-slate-400 mt-0.5">${i.reason}</p>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
+
+      // Pronunciation Phonetics for matched words
+      if (vocabHits.length > 0) {
+        html += `
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+            <p class="font-semibold text-indigo-300 text-xs mb-2">🔤 Guía Fonética (IPA) de tu vocabulario usado:</p>
+            <div class="flex flex-wrap gap-2">
+              ${vocabHits.map(v => `
+                <button onclick="speakNative('${v.word}')" class="text-xs bg-slate-900 hover:bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
+                  <strong class="text-white">${v.word}</strong>
+                  <span class="text-indigo-400 font-mono">${v.ipa}</span>
+                  <span>🔊</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById("feedbackContainer").innerHTML = html;
+    }
+
+    // --- 4. LIBRARY & VOCABULARY MANAGEMENT ---
+    function renderLibrarySelect() {
+      const select = document.getElementById("librarySelect");
+      select.innerHTML = Object.keys(appState.libraries)
+        .map(lib => `<option value="${lib}" ${lib === appState.activeLibrary ? "selected" : ""}>${lib}</option>`)
+        .join("");
+    }
+
+    function addNewLibrary() {
+      const name = prompt("Nombre de la nueva librería (ej: Work & IT, Study, Travel):");
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      if (!appState.libraries[clean]) {
+        appState.libraries[clean] = [];
+      }
+      appState.activeLibrary = clean;
+      saveState();
+      renderLibrarySelect();
+      renderVocabulary();
+    }
+
+    function addWord() {
+      const word = document.getElementById("newWordInput").value.trim().toLowerCase();
+      const ipa = document.getElementById("newIpaInput").value.trim() || "/.../";
+      const pos = document.getElementById("newPosSelect").value;
+      const subtype = document.getElementById("newSubtypeSelect").value;
+
+      if (!word) return;
+      appState.libraries[appState.activeLibrary].push({ word, ipa, pos, subtype, count: 0 });
+      saveState();
+
+      document.getElementById("newWordInput").value = "";
+      document.getElementById("newIpaInput").value = "";
+      renderVocabulary();
+    }
+
+    function renderVocabulary() {
+      appState.activeLibrary = document.getElementById("librarySelect").value;
+      saveState();
+
+      const filterPos = document.getElementById("filterPos").value;
+      let list = [...(appState.libraries[appState.activeLibrary] || [])];
+
+      if (filterPos !== "ALL") {
+        list = list.filter(item => item.pos === filterPos);
+      }
+
+      // Sort by most used first so you immediately see most vs least used
+      list.sort((a, b) => b.count - a.count);
+
+      const container = document.getElementById("vocabList");
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">No hay palabras en esta categoría aún.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(item => {
+        const badgeColor = item.count >= 3 ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                         : item.count > 0 ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/30"
+                         : "bg-slate-800 text-slate-400 border-slate-700";
+        return `
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <button onclick="speakNative('${item.word}')" class="font-semibold text-sm text-white hover:text-indigo-400 transition">
+                  ${item.word} 🔊
+                </button>
+                <span class="text-xs font-mono text-slate-400">${item.ipa}</span>
+              </div>
+              <div class="flex items-center gap-1.5 mt-1">
+                <span class="text-[11px] bg-slate-900 text-indigo-300 px-2 py-0.5 rounded border border-slate-800">${item.pos}</span>
+                <span class="text-[11px] text-slate-400">${item.subtype}</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-lg border ${badgeColor}">
+                ${item.count} usos
+              </span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // Boot
+    renderLibrarySelect();
+    renderVocabulary();
+  </script>
+</body>
+</html>
